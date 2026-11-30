@@ -72,7 +72,12 @@ Protected routes use `ProtectedRoute` component.
 
 ### Donor Portal Backend
 - **API Route**: `/api/donor-data.js` (Vercel serverless function)
-- **Data Source**: Railway Postgres (`donor_summary` view), looked up by email (case-insensitive). The Google Sheets path is fully retired — see Database section below.
+- **Data Source**: chosen in `api/_lib/donationsRepository.js` by `DONOR_DATA_SOURCE` (header `X-Donor-Data-Source` on each response says which one answered):
+  - `postgres` (default) — the `donor_summary` view (hand-fed via `/admin`), looked up by email (case-insensitive).
+  - `internal-tools` — the `it_donor_summary` table, **replaced every night by the Internal Tools CRM** (repo `Fundo-Patronos/internal-tools`, `src/lib/crm/donorPortalExport.ts`, after its Doare + Cora sync). Matches the login email against all of the CRM contact's emails (incl. ones absorbed in merges). When the donor isn't there, or the export is older than `DONOR_DATA_MAX_AGE_HOURS`, it falls back to `postgres` unless `DONOR_DATA_FALLBACK=false`.
+  - Rolling back is just `DONOR_DATA_SOURCE=postgres` + redeploy. The `/admin` portal still reads/writes only the old tables.
+  - `scripts/compare-donor-sources.mjs` lists per-donor divergences between the two (read-only; `--csv` writes donor PII — never commit it).
+  - The Internal Tools writes with the restricted role `internal_tools_writer` (INSERT/DELETE on `it_donor_summary` only, created by `scripts/setup-it-donor-summary.mjs`). Don't widen its grants and don't add donor fields to `it_donor_summary` without changing the export on their side — CPF/phone/notes deliberately never leave the CRM.
 - **Not token-authenticated**: `DoadorDashboard.jsx` calls `GET /api/donor-data?email=<user.email>` with no `Authorization` header, and the handler does not call `verifyIdToken` — it trusts the `email` query param. The only gate is the client-side `ProtectedRoute`. Responses are CDN-cached (`s-maxage=60`). Contrast with `api/admin/*`, where the client sends `Authorization: Bearer <Firebase ID token>` on every request. If you harden this endpoint, reuse `verifyIdToken` from `api/_lib/auth.js` and compare `decoded.email` to the requested email.
 - `donor-data.js` builds its **own** `pg` Pool inline instead of importing `api/_lib/db.js` (the two only share an instance in dev, via `globalThis.__pgPool`). Pool settings changes must be made in both places.
 
@@ -130,7 +135,11 @@ DATABASE_URL                  # Railway Postgres connection string (used by api/
 FIREBASE_ADMIN_CLIENT_EMAIL   # Firebase Admin SDK — verifies ID tokens server-side
 FIREBASE_ADMIN_PRIVATE_KEY    # stored with literal \n; auth.js does .replace(/\\n/g, '\n')
 ADMIN_EMAILS                  # comma-separated bootstrap admin list (see Admin Portal)
+DONOR_DATA_SOURCE             # 'postgres' (default) | 'internal-tools' — source for /api/donor-data
+DONOR_DATA_FALLBACK           # 'true' (default) | 'false' — fall back to postgres when internal-tools misses/is stale
+DONOR_DATA_MAX_AGE_HOURS      # default 48 — an older Internal Tools export counts as unavailable
 ```
+Not a Vercel var, only used once when running `scripts/setup-it-donor-summary.mjs`: `IT_WRITER_PASSWORD` (password for the `internal_tools_writer` role; its connection string goes to the Internal Tools as the App Hosting secret `DONOR_PORTAL_DATABASE_URL`).
 (The legacy `GOOGLE_SHEETS_*` vars are no longer used — the backend is Postgres now.)
 
 ## Important Links
@@ -216,7 +225,7 @@ The script is idempotent (CREATE IF NOT EXISTS + UPSERT). The donor whose email 
 - `admins` — DB-managed admin allowlist (`active` flag).
 - `donor_summary` **view** — the read model the app actually queries: JOINs `donors` + `SUM(donation_events.amount)` and picks `categoria` as the highest `category_tiers` row whose `min_valor` was reached (NULL below the lowest). Both `donor-data.js` and `admin/stats.js` read this. Public tier list served by `GET /api/categories` (no auth — content is public in the annual report).
 
-**Migration scripts** (each `node --env-file=.env.local scripts/<name>`, all idempotent — run in this order on a fresh DB): `setup-db.mjs` → `migrate-to-events.mjs` (creates `donation_events`, `category_rules`, `donor_summary`) → `add-event-dedup-index.mjs` → `add-admins-table.mjs` (seeds from `ADMIN_EMAILS`) → `add-rm-column.mjs` → `migrate-category-tiers.mjs` (creates/seeds `category_tiers`, recreates `donor_summary` for the 6-tier model). Bulk importers: `import-pix-historical.py`, `import-profiles.py`. Cleanup test data with `cleanup-fixtures.mjs`.
+**Migration scripts** (each `node --env-file=.env.local scripts/<name>`, all idempotent — run in this order on a fresh DB): `setup-db.mjs` → `migrate-to-events.mjs` (creates `donation_events`, `category_rules`, `donor_summary`) → `add-event-dedup-index.mjs` → `add-admins-table.mjs` (seeds from `ADMIN_EMAILS`) → `add-rm-column.mjs` → `migrate-category-tiers.mjs` (creates/seeds `category_tiers`, recreates `donor_summary` for the 6-tier model) → `setup-it-donor-summary.mjs` (creates `it_donor_summary`; with `IT_WRITER_PASSWORD` also the restricted writer role). Bulk importers: `import-pix-historical.py`, `import-profiles.py`. Cleanup test data with `cleanup-fixtures.mjs`.
 
 Test the API handler locally without `vercel dev`:
 ```bash
