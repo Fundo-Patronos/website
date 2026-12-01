@@ -24,6 +24,18 @@ const pessoas = [
     imageUrl: '/Conselheiros/Henrique Mascarenhas.jpeg',
     linkedinUrl: 'https://www.linkedin.com/in/henriquemascarenhas/',
   },
+  {
+    name: 'Rodrigo Maranhão',
+    role: 'Conselho de Administração',
+    imageUrl: '/Conselheiros/Rodrigo Maranhao.jpeg',
+    linkedinUrl: 'https://www.linkedin.com/in/rodrigo-maranhao-bb4270/',
+  },
+  {
+    name: 'Adriana Chaves',
+    role: 'Conselho de Administração',
+    imageUrl: '/Conselheiros/Adriana Chaves.jpeg',
+    linkedinUrl: 'https://www.linkedin.com/in/adriana-chaves/',
+  },
   // Comitê de Investimentos
   {
     name: 'Felipe Andrioli',
