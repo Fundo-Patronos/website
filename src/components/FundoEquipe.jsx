@@ -111,6 +111,24 @@ const pessoas = [
     imageUrl: '/Conselheiros/Elita Abreu.png',
     linkedinUrl: null,
   },
+  {
+    name: 'Renata Santos',
+    role: 'Captação PJ',
+    imageUrl: '/Conselheiros/Renata Santos.png',
+    linkedinUrl: 'https://www.linkedin.com/in/renatadjsantos/',
+  },
+  {
+    name: 'Paula Castro',
+    role: 'Riscos, Compliance & PMO',
+    imageUrl: '/Conselheiros/Paula Castro.png',
+    linkedinUrl: 'https://www.linkedin.com/in/paula-castro-721bb31b8/',
+  },
+  {
+    name: 'Glauber Alves',
+    role: 'Pessoas',
+    imageUrl: '/Conselheiros/Glauber Alves.png',
+    linkedinUrl: 'https://www.linkedin.com/in/gva18/',
+  },
 ]
 
 export default function FundoEquipe() {
